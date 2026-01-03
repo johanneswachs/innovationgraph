@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub Languages by Country Explorer</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #24292e;
+            margin-top: 0;
+        }
+        .controls {
+            margin: 20px 0;
+            padding: 20px;
+            background: #f6f8fa;
+            border-radius: 6px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .control-group label {
+            font-size: 14px;
+            font-weight: 600;
+            color: #24292e;
+        }
+        select {
+            padding: 6px 12px;
+            border: 1px solid #d1d5da;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        .chart-section {
+            margin-top: 30px;
+        }
+        .chart-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #24292e;
+        }
+        #bar-chart, #timeline-chart {
+            margin-top: 20px;
+        }
+        .bar {
+            fill: steelblue;
+            transition: fill 0.2s;
+        }
+        .bar:hover {
+            fill: #ff6b6b;
+        }
+        .axis text {
+            font-size: 12px;
+        }
+        .axis-label {
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .tooltip {
+            position: absolute;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            border-radius: 6px;
+            pointer-events: none;
+            font-size: 13px;
+            z-index: 10;
+            display: none;
+            max-width: 250px;
+        }
+        .line {
+            fill: none;
+            stroke-width: 2.5px;
+        }
+        .line-label {
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .stats {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f6f8fa;
+            border-radius: 6px;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        .stat-item {
+            padding: 15px;
+            background: white;
+            border-radius: 6px;
+            border-left: 4px solid steelblue;
+        }
+        .stat-label {
+            font-size: 12px;
+            color: #586069;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+        }
+        .stat-value {
+            font-size: 24px;
+            font-weight: 600;
+            color: #24292e;
+        }
+        .comparison-mode {
+            margin-top: 30px;
+            padding: 20px;
+            background: #fff5e6;
+            border-radius: 6px;
+            border-left: 4px solid #ff9800;
+        }
+        .comparison-controls {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+        }
+        button {
+            padding: 8px 16px;
+            background: #0969da;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #0550ae;
+        }
+        button.secondary {
+            background: #6c757d;
+        }
+        button.secondary:hover {
+            background: #5a6268;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>GitHub Languages by Country Explorer</h1>
+        <p>Explore programming language usage patterns across different countries and time periods.</p>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="country-select">Country</label>
+                <select id="country-select"></select>
+            </div>
+            <div class="control-group">
+                <label for="quarter-select">Time Period</label>
+                <select id="quarter-select"></select>
+            </div>
+            <div class="control-group">
+                <label for="lang-type-select">Language Type</label>
+                <select id="lang-type-select">
+                    <option value="all">All Types</option>
+                    <option value="programming" selected>Programming</option>
+                    <option value="markup">Markup</option>
+                    <option value="data">Data</option>
+                    <option value="prose">Prose</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="top-n-select">Number of Languages</label>
+                <select id="top-n-select">
+                    <option value="5">Top 5</option>
+                    <option value="10" selected>Top 10</option>
+                    <option value="15">Top 15</option>
+                    <option value="20">Top 20</option>
+                    <option value="30">Top 30</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="chart-section">
+            <div class="chart-title">Top Languages for Selected Period</div>
+            <div id="bar-chart"></div>
+        </div>
+
+        <div class="chart-section">
+            <div class="chart-title">Language Trends Over Time</div>
+            <div id="timeline-chart"></div>
+        </div>
+
+        <div class="stats">
+            <h3>Statistics</h3>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-label">Total Developers</div>
+                    <div class="stat-value" id="total-devs">-</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Languages Used</div>
+                    <div class="stat-value" id="num-languages">-</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Top Language</div>
+                    <div class="stat-value" id="top-language">-</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Growth vs Prev Quarter</div>
+                    <div class="stat-value" id="growth">-</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="comparison-mode">
+            <h3>Multi-Country Comparison</h3>
+            <p>Compare language usage across multiple countries for the selected period.</p>
+            <div class="comparison-controls">
+                <button id="compare-btn">Compare Countries</button>
+                <button id="reset-btn" class="secondary">Reset</button>
+            </div>
+            <div id="comparison-chart"></div>
+        </div>
+
+        <div class="tooltip"></div>
+    </div>
+
+    <script>
+        let allData = [];
+        let comparisonMode = false;
+        let comparisonCountries = [];
+
+        // Load data
+        d3.csv('../data/languages.csv').then(data => {
+            allData = data.map(d => ({
+                language: d.language,
+                languageType: d.language_type,
+                country: d.iso2_code,
+                numPushers: +d.num_pushers,
+                year: +d.year,
+                quarter: +d.quarter,
+                period: `${d.year} Q${d.quarter}`
+            }));
+
+            initializeControls();
+            updateVisualization();
+        });
+
+        function initializeControls() {
+            // Get unique countries
+            const countries = [...new Set(allData.map(d => d.country))].sort();
+            const countrySelect = d3.select('#country-select');
+            countries.forEach(country => {
+                countrySelect.append('option')
+                    .attr('value', country)
+                    .text(country);
+            });
+            countrySelect.property('value', 'US');
+
+            // Get unique periods
+            const periods = [...new Set(allData.map(d => d.period))].sort();
+            const quarterSelect = d3.select('#quarter-select');
+            periods.forEach(period => {
+                quarterSelect.append('option')
+                    .attr('value', period)
+                    .text(period);
+            });
+            quarterSelect.property('value', periods[periods.length - 1]);
+
+            // Add event listeners
+            d3.select('#country-select').on('change', updateVisualization);
+            d3.select('#quarter-select').on('change', updateVisualization);
+            d3.select('#lang-type-select').on('change', updateVisualization);
+            d3.select('#top-n-select').on('change', updateVisualization);
+
+            d3.select('#compare-btn').on('click', enableComparisonMode);
+            d3.select('#reset-btn').on('click', resetVisualization);
+        }
+
+        function updateVisualization() {
+            const selectedCountry = d3.select('#country-select').property('value');
+            const selectedPeriod = d3.select('#quarter-select').property('value');
+            const selectedType = d3.select('#lang-type-select').property('value');
+            const topN = +d3.select('#top-n-select').property('value');
+
+            // Filter data
+            let filteredData = allData.filter(d =>
+                d.country === selectedCountry &&
+                d.period === selectedPeriod &&
+                (selectedType === 'all' || d.languageType === selectedType)
+            );
+
+            // Get top languages
+            const topLanguages = filteredData
+                .sort((a, b) => b.numPushers - a.numPushers)
+                .slice(0, topN);
+
+            // Update stats
+            updateStats(filteredData, selectedCountry, selectedPeriod);
+
+            // Draw charts
+            drawBarChart(topLanguages);
+            drawTimelineChart(selectedCountry, topLanguages.slice(0, 5).map(d => d.language), selectedType);
+        }
+
+        function updateStats(data, country, period) {
+            const totalDevs = d3.sum(data, d => d.numPushers);
+            const numLanguages = data.length;
+            const topLang = data.sort((a, b) => b.numPushers - a.numPushers)[0];
+
+            // Calculate growth
+            const [year, q] = period.split(' Q');
+            const prevQuarter = +q === 1 ? `${+year - 1} Q4` : `${year} Q${+q - 1}`;
+            const prevData = allData.filter(d => d.country === country && d.period === prevQuarter);
+            const prevTotal = d3.sum(prevData, d => d.numPushers);
+            const growth = prevTotal > 0 ? ((totalDevs - prevTotal) / prevTotal * 100).toFixed(1) : 'N/A';
+
+            d3.select('#total-devs').text(totalDevs.toLocaleString());
+            d3.select('#num-languages').text(numLanguages);
+            d3.select('#top-language').text(topLang ? topLang.language : '-');
+            d3.select('#growth').text(growth !== 'N/A' ? `${growth}%` : growth);
+        }
+
+        function drawBarChart(data) {
+            d3.select('#bar-chart').html('');
+
+            const margin = {top: 20, right: 30, bottom: 60, top: 20};
+            const width = 1000 - margin.left - margin.right;
+            const height = 400 - margin.top - margin.bottom;
+
+            const svg = d3.select('#bar-chart')
+                .append('svg')
+                .attr('width', width + margin.left + margin.right)
+                .attr('height', height + margin.top + margin.bottom)
+                .append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+
+            const x = d3.scaleBand()
+                .domain(data.map(d => d.language))
+                .range([0, width])
+                .padding(0.2);
+
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(data, d => d.numPushers)])
+                .nice()
+                .range([height, 0]);
+
+            const tooltip = d3.select('.tooltip');
+
+            // Add bars
+            svg.selectAll('.bar')
+                .data(data)
+                .join('rect')
+                .attr('class', 'bar')
+                .attr('x', d => x(d.language))
+                .attr('y', d => y(d.numPushers))
+                .attr('width', x.bandwidth())
+                .attr('height', d => height - y(d.numPushers))
+                .on('mouseover', function(event, d) {
+                    tooltip
+                        .style('display', 'block')
+                        .html(`
+                            <strong>${d.language}</strong><br/>
+                            Developers: ${d.numPushers.toLocaleString()}<br/>
+                            Type: ${d.languageType}
+                        `)
+                        .style('left', (event.pageX + 10) + 'px')
+                        .style('top', (event.pageY - 10) + 'px');
+                })
+                .on('mouseout', () => {
+                    tooltip.style('display', 'none');
+                });
+
+            // Add axes
+            svg.append('g')
+                .attr('class', 'axis')
+                .attr('transform', `translate(0,${height})`)
+                .call(d3.axisBottom(x))
+                .selectAll('text')
+                .attr('transform', 'rotate(-45)')
+                .style('text-anchor', 'end');
+
+            svg.append('g')
+                .attr('class', 'axis')
+                .call(d3.axisLeft(y).tickFormat(d => d.toLocaleString()));
+
+            // Add axis label
+            svg.append('text')
+                .attr('class', 'axis-label')
+                .attr('transform', 'rotate(-90)')
+                .attr('y', 0 - margin.left)
+                .attr('x', 0 - (height / 2))
+                .attr('dy', '1em')
+                .style('text-anchor', 'middle')
+                .text('Number of Developers');
+        }
+
+        function drawTimelineChart(country, languages, langType) {
+            d3.select('#timeline-chart').html('');
+
+            const margin = {top: 20, right: 120, bottom: 50, left: 60};
+            const width = 1000 - margin.left - margin.right;
+            const height = 400 - margin.top - margin.bottom;
+
+            const svg = d3.select('#timeline-chart')
+                .append('svg')
+                .attr('width', width + margin.left + margin.right)
+                .attr('height', height + margin.top + margin.bottom)
+                .append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+
+            // Filter data for selected languages over time
+            const timelineData = languages.map(lang => {
+                const langData = allData
+                    .filter(d =>
+                        d.country === country &&
+                        d.language === lang &&
+                        (langType === 'all' || d.languageType === langType)
+                    )
+                    .sort((a, b) => {
+                        if (a.year !== b.year) return a.year - b.year;
+                        return a.quarter - b.quarter;
+                    });
+                return {language: lang, values: langData};
+            });
+
+            // Get all unique periods
+            const allPeriods = [...new Set(allData.map(d => d.period))].sort();
+
+            const x = d3.scalePoint()
+                .domain(allPeriods)
+                .range([0, width]);
+
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(timelineData, d => d3.max(d.values, v => v.numPushers))])
+                .nice()
+                .range([height, 0]);
+
+            const color = d3.scaleOrdinal()
+                .domain(languages)
+                .range(d3.schemeCategory10);
+
+            const line = d3.line()
+                .x(d => x(d.period))
+                .y(d => y(d.numPushers))
+                .curve(d3.curveMonotoneX);
+
+            const tooltip = d3.select('.tooltip');
+
+            // Add lines
+            timelineData.forEach(data => {
+                svg.append('path')
+                    .datum(data.values)
+                    .attr('class', 'line')
+                    .attr('d', line)
+                    .attr('stroke', color(data.language));
+
+                // Add dots
+                svg.selectAll(`.dot-${data.language.replace(/[^a-z0-9]/gi, '')}`)
+                    .data(data.values)
+                    .join('circle')
+                    .attr('cx', d => x(d.period))
+                    .attr('cy', d => y(d.numPushers))
+                    .attr('r', 4)
+                    .attr('fill', color(data.language))
+                    .on('mouseover', function(event, d) {
+                        tooltip
+                            .style('display', 'block')
+                            .html(`
+                                <strong>${d.language}</strong><br/>
+                                Period: ${d.period}<br/>
+                                Developers: ${d.numPushers.toLocaleString()}
+                            `)
+                            .style('left', (event.pageX + 10) + 'px')
+                            .style('top', (event.pageY - 10) + 'px');
+                    })
+                    .on('mouseout', () => {
+                        tooltip.style('display', 'none');
+                    });
+            });
+
+            // Add axes
+            svg.append('g')
+                .attr('class', 'axis')
+                .attr('transform', `translate(0,${height})`)
+                .call(d3.axisBottom(x))
+                .selectAll('text')
+                .attr('transform', 'rotate(-45)')
+                .style('text-anchor', 'end');
+
+            svg.append('g')
+                .attr('class', 'axis')
+                .call(d3.axisLeft(y).tickFormat(d => d.toLocaleString()));
+
+            // Add legend
+            const legend = svg.append('g')
+                .attr('transform', `translate(${width + 10}, 0)`);
+
+            languages.forEach((lang, i) => {
+                const g = legend.append('g')
+                    .attr('transform', `translate(0, ${i * 20})`);
+
+                g.append('line')
+                    .attr('x1', 0)
+                    .attr('x2', 20)
+                    .attr('y1', 5)
+                    .attr('y2', 5)
+                    .attr('stroke', color(lang))
+                    .attr('stroke-width', 2);
+
+                g.append('text')
+                    .attr('x', 25)
+                    .attr('y', 9)
+                    .attr('class', 'line-label')
+                    .text(lang);
+            });
+
+            // Add axis label
+            svg.append('text')
+                .attr('class', 'axis-label')
+                .attr('transform', 'rotate(-90)')
+                .attr('y', 0 - margin.left)
+                .attr('x', 0 - (height / 2))
+                .attr('dy', '1em')
+                .style('text-anchor', 'middle')
+                .text('Number of Developers');
+        }
+
+        function enableComparisonMode() {
+            alert('Select up to 5 countries to compare. This feature will show language distribution across multiple countries for the selected period.');
+
+            const selectedPeriod = d3.select('#quarter-select').property('value');
+            const selectedType = d3.select('#lang-type-select').property('value');
+
+            // Get top 5 countries by developer count
+            const countryTotals = d3.rollup(
+                allData.filter(d => d.period === selectedPeriod && (selectedType === 'all' || d.languageType === selectedType)),
+                v => d3.sum(v, d => d.numPushers),
+                d => d.country
+            );
+
+            comparisonCountries = Array.from(countryTotals.entries())
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5)
+                .map(d => d[0]);
+
+            drawComparisonChart(selectedPeriod, selectedType);
+        }
+
+        function drawComparisonChart(period, langType) {
+            d3.select('#comparison-chart').html('');
+
+            const topN = 10;
+            const margin = {top: 40, right: 100, bottom: 60, left: 60};
+            const width = 1200 - margin.left - margin.right;
+            const height = 500 - margin.top - margin.bottom;
+
+            const svg = d3.select('#comparison-chart')
+                .append('svg')
+                .attr('width', width + margin.left + margin.right)
+                .attr('height', height + margin.top + margin.bottom)
+                .append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+
+            // Get top languages across all comparison countries
+            const langTotals = d3.rollup(
+                allData.filter(d =>
+                    comparisonCountries.includes(d.country) &&
+                    d.period === period &&
+                    (langType === 'all' || d.languageType === langType)
+                ),
+                v => d3.sum(v, d => d.numPushers),
+                d => d.language
+            );
+
+            const topLanguages = Array.from(langTotals.entries())
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, topN)
+                .map(d => d[0]);
+
+            // Prepare data for grouped bar chart
+            const chartData = topLanguages.map(lang => {
+                const langData = {language: lang};
+                comparisonCountries.forEach(country => {
+                    const data = allData.find(d =>
+                        d.country === country &&
+                        d.period === period &&
+                        d.language === lang &&
+                        (langType === 'all' || d.languageType === langType)
+                    );
+                    langData[country] = data ? data.numPushers : 0;
+                });
+                return langData;
+            });
+
+            const x0 = d3.scaleBand()
+                .domain(topLanguages)
+                .range([0, width])
+                .padding(0.2);
+
+            const x1 = d3.scaleBand()
+                .domain(comparisonCountries)
+                .range([0, x0.bandwidth()])
+                .padding(0.05);
+
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(chartData, d => d3.max(comparisonCountries, country => d[country]))])
+                .nice()
+                .range([height, 0]);
+
+            const color = d3.scaleOrdinal()
+                .domain(comparisonCountries)
+                .range(d3.schemeSet2);
+
+            const tooltip = d3.select('.tooltip');
+
+            // Add grouped bars
+            const langGroup = svg.selectAll('.lang-group')
+                .data(chartData)
+                .join('g')
+                .attr('class', 'lang-group')
+                .attr('transform', d => `translate(${x0(d.language)},0)`);
+
+            langGroup.selectAll('rect')
+                .data(d => comparisonCountries.map(country => ({
+                    country: country,
+                    language: d.language,
+                    value: d[country]
+                })))
+                .join('rect')
+                .attr('x', d => x1(d.country))
+                .attr('y', d => y(d.value))
+                .attr('width', x1.bandwidth())
+                .attr('height', d => height - y(d.value))
+                .attr('fill', d => color(d.country))
+                .on('mouseover', function(event, d) {
+                    tooltip
+                        .style('display', 'block')
+                        .html(`
+                            <strong>${d.country} - ${d.language}</strong><br/>
+                            Developers: ${d.value.toLocaleString()}
+                        `)
+                        .style('left', (event.pageX + 10) + 'px')
+                        .style('top', (event.pageY - 10) + 'px');
+                })
+                .on('mouseout', () => {
+                    tooltip.style('display', 'none');
+                });
+
+            // Add axes
+            svg.append('g')
+                .attr('class', 'axis')
+                .attr('transform', `translate(0,${height})`)
+                .call(d3.axisBottom(x0))
+                .selectAll('text')
+                .attr('transform', 'rotate(-45)')
+                .style('text-anchor', 'end');
+
+            svg.append('g')
+                .attr('class', 'axis')
+                .call(d3.axisLeft(y).tickFormat(d => d.toLocaleString()));
+
+            // Add legend
+            const legend = svg.append('g')
+                .attr('transform', `translate(${width + 10}, 0)`);
+
+            comparisonCountries.forEach((country, i) => {
+                const g = legend.append('g')
+                    .attr('transform', `translate(0, ${i * 25})`);
+
+                g.append('rect')
+                    .attr('width', 18)
+                    .attr('height', 18)
+                    .attr('fill', color(country));
+
+                g.append('text')
+                    .attr('x', 24)
+                    .attr('y', 13)
+                    .style('font-size', '12px')
+                    .text(country);
+            });
+
+            // Add title
+            svg.append('text')
+                .attr('x', width / 2)
+                .attr('y', -10)
+                .attr('text-anchor', 'middle')
+                .style('font-size', '16px')
+                .style('font-weight', '600')
+                .text(`Top ${topN} Languages Across Countries (${period})`);
+        }
+
+        function resetVisualization() {
+            comparisonMode = false;
+            comparisonCountries = [];
+            d3.select('#comparison-chart').html('');
+        }
+    </script>
+</body>
+</html>

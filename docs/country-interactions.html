@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub Country Interactions Explorer</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #24292e;
+            margin-top: 0;
+        }
+        .controls {
+            margin: 20px 0;
+            padding: 20px;
+            background: #f6f8fa;
+            border-radius: 6px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            align-items: center;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .control-group label {
+            font-size: 14px;
+            font-weight: 600;
+            color: #24292e;
+        }
+        select, input[type="range"], input[type="number"] {
+            padding: 6px 12px;
+            border: 1px solid #d1d5da;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        input[type="range"] {
+            width: 200px;
+        }
+        #chart-container {
+            margin-top: 30px;
+            position: relative;
+        }
+        .chord path {
+            fill-opacity: 0.67;
+            stroke: #000;
+            stroke-width: 0.5px;
+        }
+        .chord path:hover {
+            fill-opacity: 0.9;
+        }
+        .chord-label {
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .tooltip {
+            position: absolute;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            border-radius: 6px;
+            pointer-events: none;
+            font-size: 13px;
+            z-index: 10;
+            display: none;
+            max-width: 250px;
+        }
+        .stats {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f6f8fa;
+            border-radius: 6px;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 10px;
+        }
+        .stat-item {
+            padding: 10px;
+            background: white;
+            border-radius: 4px;
+        }
+        .stat-label {
+            font-size: 12px;
+            color: #586069;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .stat-value {
+            font-size: 24px;
+            font-weight: 600;
+            color: #24292e;
+            margin-top: 5px;
+        }
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f6f8fa;
+            border-radius: 6px;
+        }
+        .legend-title {
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        .legend-items {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 12px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>GitHub Country Interactions Explorer</h1>
+        <p>Explore how countries collaborate on GitHub over time. This visualization shows cross-border collaboration patterns based on pull requests and code contributions.</p>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="quarter-select">Time Period</label>
+                <select id="quarter-select"></select>
+            </div>
+            <div class="control-group">
+                <label for="top-n">Top Countries</label>
+                <select id="top-n">
+                    <option value="10">Top 10</option>
+                    <option value="15">Top 15</option>
+                    <option value="20" selected>Top 20</option>
+                    <option value="25">Top 25</option>
+                    <option value="30">Top 30</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="min-weight">Min Interactions: <span id="weight-value">1000</span></label>
+                <input type="range" id="min-weight" min="0" max="50000" value="1000" step="1000">
+            </div>
+        </div>
+
+        <div id="chart-container"></div>
+        <div class="tooltip"></div>
+
+        <div class="stats">
+            <h3>Statistics for Selected Period</h3>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-label">Total Interactions</div>
+                    <div class="stat-value" id="total-interactions">-</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Countries</div>
+                    <div class="stat-value" id="num-countries">-</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Country Pairs</div>
+                    <div class="stat-value" id="num-pairs">-</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Top Collaboration</div>
+                    <div class="stat-value" id="top-collab">-</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Load and process data
+        let allData = [];
+        let currentData = [];
+
+        d3.csv('../data/economy_collaborators.csv').then(data => {
+            allData = data.map(d => ({
+                source: d.source,
+                destination: d.destination,
+                weight: +d.weight,
+                year: +d.year,
+                quarter: +d.quarter,
+                period: `${d.year} Q${d.quarter}`
+            }));
+
+            initializeControls();
+            updateVisualization();
+        });
+
+        function initializeControls() {
+            // Populate quarter selector
+            const periods = [...new Set(allData.map(d => d.period))].sort();
+            const select = d3.select('#quarter-select');
+
+            periods.forEach(period => {
+                select.append('option')
+                    .attr('value', period)
+                    .text(period);
+            });
+
+            // Set to latest period
+            select.property('value', periods[periods.length - 1]);
+
+            // Add event listeners
+            d3.select('#quarter-select').on('change', updateVisualization);
+            d3.select('#top-n').on('change', updateVisualization);
+            d3.select('#min-weight').on('input', function() {
+                d3.select('#weight-value').text(this.value);
+                updateVisualization();
+            });
+        }
+
+        function updateVisualization() {
+            const selectedPeriod = d3.select('#quarter-select').property('value');
+            const topN = +d3.select('#top-n').property('value');
+            const minWeight = +d3.select('#min-weight').property('value');
+
+            // Filter data
+            currentData = allData.filter(d => d.period === selectedPeriod && d.weight >= minWeight);
+
+            // Get top countries by total interaction volume
+            const countryVolumes = new Map();
+            currentData.forEach(d => {
+                countryVolumes.set(d.source, (countryVolumes.get(d.source) || 0) + d.weight);
+                countryVolumes.set(d.destination, (countryVolumes.get(d.destination) || 0) + d.weight);
+            });
+
+            const topCountries = Array.from(countryVolumes.entries())
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, topN)
+                .map(d => d[0]);
+
+            // Filter to only top countries
+            const filteredData = currentData.filter(d =>
+                topCountries.includes(d.source) && topCountries.includes(d.destination)
+            );
+
+            // Update stats
+            updateStats(filteredData, topCountries);
+
+            // Draw chord diagram
+            drawChordDiagram(filteredData, topCountries);
+        }
+
+        function updateStats(data, countries) {
+            const totalInteractions = d3.sum(data, d => d.weight);
+            const uniqueCountries = new Set([...data.map(d => d.source), ...data.map(d => d.destination)]);
+            const topPair = data.sort((a, b) => b.weight - a.weight)[0];
+
+            d3.select('#total-interactions').text(totalInteractions.toLocaleString());
+            d3.select('#num-countries').text(uniqueCountries.size);
+            d3.select('#num-pairs').text(data.length);
+            d3.select('#top-collab').text(topPair ? `${topPair.source} → ${topPair.destination}` : '-');
+        }
+
+        function drawChordDiagram(data, countries) {
+            // Clear previous chart
+            d3.select('#chart-container').html('');
+
+            const width = 900;
+            const height = 900;
+            const outerRadius = Math.min(width, height) * 0.5 - 100;
+            const innerRadius = outerRadius - 20;
+
+            const svg = d3.select('#chart-container')
+                .append('svg')
+                .attr('width', width)
+                .attr('height', height)
+                .append('g')
+                .attr('transform', `translate(${width / 2},${height / 2})`);
+
+            // Create matrix
+            const matrix = Array(countries.length).fill(null).map(() => Array(countries.length).fill(0));
+            const countryIndex = new Map(countries.map((c, i) => [c, i]));
+
+            data.forEach(d => {
+                const sourceIdx = countryIndex.get(d.source);
+                const destIdx = countryIndex.get(d.destination);
+                if (sourceIdx !== undefined && destIdx !== undefined) {
+                    matrix[sourceIdx][destIdx] = d.weight;
+                }
+            });
+
+            // Create chord layout
+            const chord = d3.chord()
+                .padAngle(0.05)
+                .sortSubgroups(d3.descending);
+
+            const chords = chord(matrix);
+
+            // Create color scale
+            const color = d3.scaleOrdinal()
+                .domain(countries)
+                .range(d3.schemeSet3);
+
+            // Draw the arcs
+            const arc = d3.arc()
+                .innerRadius(innerRadius)
+                .outerRadius(outerRadius);
+
+            const ribbon = d3.ribbon()
+                .radius(innerRadius);
+
+            const tooltip = d3.select('.tooltip');
+
+            // Add groups (arcs)
+            const group = svg.append('g')
+                .selectAll('g')
+                .data(chords.groups)
+                .join('g');
+
+            group.append('path')
+                .attr('fill', d => color(countries[d.index]))
+                .attr('stroke', d => d3.rgb(color(countries[d.index])).darker())
+                .attr('d', arc)
+                .on('mouseover', function(event, d) {
+                    const country = countries[d.index];
+                    const total = d.value;
+                    tooltip
+                        .style('display', 'block')
+                        .html(`<strong>${country}</strong><br/>Total: ${total.toLocaleString()}`)
+                        .style('left', (event.pageX + 10) + 'px')
+                        .style('top', (event.pageY - 10) + 'px');
+                })
+                .on('mouseout', () => {
+                    tooltip.style('display', 'none');
+                });
+
+            // Add labels
+            group.append('text')
+                .each(d => { d.angle = (d.startAngle + d.endAngle) / 2; })
+                .attr('dy', '.35em')
+                .attr('class', 'chord-label')
+                .attr('transform', d => `
+                    rotate(${(d.angle * 180 / Math.PI - 90)})
+                    translate(${outerRadius + 10})
+                    ${d.angle > Math.PI ? 'rotate(180)' : ''}
+                `)
+                .attr('text-anchor', d => d.angle > Math.PI ? 'end' : 'start')
+                .text(d => countries[d.index]);
+
+            // Add ribbons (connections)
+            svg.append('g')
+                .attr('class', 'chord')
+                .selectAll('path')
+                .data(chords)
+                .join('path')
+                .attr('d', ribbon)
+                .attr('fill', d => color(countries[d.source.index]))
+                .attr('stroke', d => d3.rgb(color(countries[d.source.index])).darker())
+                .on('mouseover', function(event, d) {
+                    const source = countries[d.source.index];
+                    const target = countries[d.target.index];
+                    const value = d.source.value;
+                    tooltip
+                        .style('display', 'block')
+                        .html(`<strong>${source} → ${target}</strong><br/>Interactions: ${value.toLocaleString()}`)
+                        .style('left', (event.pageX + 10) + 'px')
+                        .style('top', (event.pageY - 10) + 'px');
+                    d3.select(this).attr('fill-opacity', 0.9);
+                })
+                .on('mouseout', function() {
+                    tooltip.style('display', 'none');
+                    d3.select(this).attr('fill-opacity', 0.67);
+                });
+        }
+    </script>
+</body>
+</html>
